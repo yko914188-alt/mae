@@ -32,6 +32,34 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'inline-single-html',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+          const htmlAsset = bundle['index.html'];
+          if (!htmlAsset || htmlAsset.type !== 'asset' || typeof htmlAsset.source !== 'string') {
+            return;
+          }
+          let html = htmlAsset.source;
+          for (const [fileName, chunk] of Object.entries(bundle)) {
+            if (chunk.type === 'chunk' && fileName.endsWith('.js')) {
+              const escapedFile = fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const scriptTagRegex = new RegExp(
+                `<script[^>]*type="module"[^>]*src="\\/${escapedFile}"[^>]*><\\/script>`
+              );
+              if (scriptTagRegex.test(html)) {
+                html = html.replace(
+                  scriptTagRegex,
+                  () => `<script type="module">\n${chunk.code}\n</script>`
+                );
+                delete bundle[fileName];
+              }
+            }
+          }
+          htmlAsset.source = html;
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.

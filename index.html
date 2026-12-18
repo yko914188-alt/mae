@@ -1517,13 +1517,31 @@
         }
       }
 
-      async function initFirebase() {
+      const FALLBACK_FIREBASE_CONFIG = {
+        projectId: 'sage-timing-w61jg',
+        appId: '1:124856025629:web:b1306b3e6984302729bcf4',
+        apiKey: 'AIzaSyBcHSCN1_UIneCnccANVghR6PvuEUrYvRQ',
+        authDomain: 'sage-timing-w61jg.firebaseapp.com',
+        firestoreDatabaseId: 'ai-studio-23206418-e84b-4b12-b6c6-ecfa0e969be3',
+        storageBucket: 'sage-timing-w61jg.firebasestorage.app',
+        messagingSenderId: '124856025629',
+      };
+
+      async function loadFirebaseConfig() {
         try {
           const response = await fetch('/firebase-applet-config.json');
-          if (!response.ok) {
-            throw new Error(`Failed to load Firebase config: ${response.status}`);
+          if (response.ok) {
+            return await response.json();
           }
-          const cfg = await response.json();
+        } catch {
+          // Standalone single index.html fallback below
+        }
+        return FALLBACK_FIREBASE_CONFIG;
+      }
+
+      async function initFirebase() {
+        try {
+          const cfg = await loadFirebaseConfig();
           const app = initializeApp(cfg);
           db = getFirestore(app, cfg.firestoreDatabaseId);
           await testConnection();
