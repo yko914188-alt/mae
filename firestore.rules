@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRevenueNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isValidStatus(status) {
+      return status is string
+        && status.size() >= 5
+        && status.size() <= 10
+        && status in ['목표 달성', '목표 근접', '목표 미달'];
+    }
+
+    function isConsistentOutcome(data) {
+      return math.abs(data.projectedRevenue - (data.currentRevenue + data.additionalRevenue)) < 0.001
+        && (
+          (data.projectedRevenue >= data.targetRevenue
+            && data.status == '목표 달성'
+            && data.shortfall == 0)
+          || (data.projectedRevenue < data.targetRevenue
+            && data.projectedRevenue * 10 >= data.targetRevenue * 9
+            && data.status == '목표 근접'
+            && math.abs(data.shortfall - (data.targetRevenue - data.projectedRevenue)) < 0.001)
+          || (data.projectedRevenue < data.targetRevenue
+            && data.projectedRevenue * 10 < data.targetRevenue * 9
+            && data.status == '목표 미달'
+            && math.abs(data.shortfall - (data.targetRevenue - data.projectedRevenue)) < 0.001)
+        );
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll([
+          'targetRevenue',
+          'currentRevenue',
+          'additionalRevenue',
+          'projectedRevenue',
+          'shortfall',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'targetRevenue',
+          'currentRevenue',
+          'additionalRevenue',
+          'projectedRevenue',
+          'shortfall',
+          'status',
+          'createdAt'
+        ])
+        && isValidRevenueNumber(data.targetRevenue, 1000000000)
+        && isValidRevenueNumber(data.currentRevenue, 1000000000)
+        && isValidRevenueNumber(data.additionalRevenue, 1000000000)
+        && isValidRevenueNumber(data.projectedRevenue, 2000000000)
+        && isValidRevenueNumber(data.shortfall, 1000000000)
+        && isValidStatus(data.status)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time
+        && isConsistentOutcome(data);
+    }
+
+    // Explicitly no-login collection (per user request) storing zero PII.
+    // Records are strictly validated against mathematical invariants and are immutable once created.
+    match /revenue_evaluations/{evaluationId} {
+      allow get: if isValidId(evaluationId)
+        && isValidStatus(existing().status);
+
+      allow list: if request.query.limit != null
+        && request.query.limit <= 50
+        && existing().createdAt >= timestamp.date(2020, 1, 1);
+
+      allow create: if isValidId(evaluationId)
+        && isValidEvaluation(incoming());
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

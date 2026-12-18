@@ -1,0 +1,60 @@
+{
+  "entities": {
+    "RevenueEvaluation": {
+      "title": "RevenueEvaluation",
+      "description": "A monthly revenue target evaluation snapshot persisted in Firestore without user login.",
+      "type": "object",
+      "properties": {
+        "targetRevenue": {
+          "type": "number",
+          "description": "Monthly target revenue in 10,000 KRW (만원), between 0 and 1,000,000,000."
+        },
+        "currentRevenue": {
+          "type": "number",
+          "description": "Current achieved revenue in 10,000 KRW (만원), between 0 and 1,000,000,000."
+        },
+        "additionalRevenue": {
+          "type": "number",
+          "description": "Additional contracted revenue in 10,000 KRW (만원), between 0 and 1,000,000,000."
+        },
+        "projectedRevenue": {
+          "type": "number",
+          "description": "Expected total revenue (currentRevenue + additionalRevenue) in 10,000 KRW (만원)."
+        },
+        "shortfall": {
+          "type": "number",
+          "description": "Amount remaining to reach monthly target (0 when status is 목표 달성)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["목표 달성", "목표 근접", "목표 미달"],
+          "minLength": 5,
+          "maxLength": 10,
+          "description": "Achievement status verdict computed from projectedRevenue vs targetRevenue."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the evaluation record was created."
+        }
+      },
+      "required": [
+        "targetRevenue",
+        "currentRevenue",
+        "additionalRevenue",
+        "projectedRevenue",
+        "shortfall",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/revenue_evaluations/{evaluationId}": {
+      "schema": {
+        "$ref": "#/entities/RevenueEvaluation"
+      },
+      "description": "Immutable monthly revenue evaluation records stored without authentication."
+    }
+  }
+}

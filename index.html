@@ -1,0 +1,1603 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>월 목표 매출 달성 판정기(C형)</title>
+    <meta
+      name="description"
+      content="월 목표 매출, 현재 달성 매출, 추가 계약 매출을 입력해 예상 총매출과 달성 판정을 계산하고 Firebase에 기록하는 매출 판정 도구입니다."
+    />
+    <meta property="og:title" content="월 목표 매출 달성 판정기(C형)" />
+    <meta
+      property="og:description"
+      content="월 목표 매출, 현재 달성 매출, 추가 계약 매출을 입력해 예상 총매출과 달성 판정을 계산하고 Firebase에 기록하는 매출 판정 도구입니다."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg-canvas: #f8fafc;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --border-hairline: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --ink-primary: #0f172a;
+        --ink-secondary: #475569;
+        --ink-muted: #64748b;
+        --accent-primary: #0f172a;
+        --accent-hover: #1e293b;
+        --focus-ring: #2563eb;
+
+        --status-achieved-fg: #15803d;
+        --status-achieved-bg: #f0fdf4;
+        --status-achieved-border: #bbf7d0;
+        --status-achieved-bar: #16a34a;
+
+        --status-near-fg: #b45309;
+        --status-near-bg: #fffbeb;
+        --status-near-border: #fde68a;
+        --status-near-bar: #d97706;
+
+        --status-short-fg: #b91c1c;
+        --status-short-bg: #fef2f2;
+        --status-short-border: #fecaca;
+        --status-short-bar: #dc2626;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family:
+          'Pretendard Variable',
+          'Pretendard',
+          'Apple SD Gothic Neo',
+          'Malgun Gothic',
+          'Noto Sans KR',
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        font-size: 15px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Top Bar */
+      .top-bar {
+        background-color: var(--bg-surface);
+        border-bottom: 1px solid var(--border-hairline);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+
+      .top-bar-inner {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 16px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .app-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--ink-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .app-author {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      /* Main Layout */
+      .main-wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      /* Primary 2-Column Workspace */
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: 24px;
+        align-items: stretch;
+      }
+
+      .panel {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 12px;
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 18px;
+        margin-bottom: 22px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        color: var(--ink-primary);
+      }
+
+      .panel-meta {
+        font-size: 13px;
+        color: var(--ink-muted);
+        white-space: nowrap;
+      }
+
+      /* Input Form */
+      .calc-form {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        flex: 1;
+      }
+
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .field-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .field-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-primary);
+      }
+
+      .field-hint {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .number-input {
+        width: 100%;
+        height: 46px;
+        padding: 0 56px 0 14px;
+        font-family: inherit;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink-primary);
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        outline: none;
+        transition:
+          border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .number-input::placeholder {
+        color: #94a3b8;
+        font-weight: 400;
+      }
+
+      .number-input:hover {
+        border-color: #94a3b8;
+      }
+
+      .number-input:focus-visible {
+        border-color: var(--focus-ring);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+      }
+
+      .number-input.input-error {
+        border-color: var(--status-short-bar);
+      }
+
+      .number-input.input-error:focus-visible {
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+      }
+
+      .unit-suffix {
+        position: absolute;
+        right: 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        pointer-events: none;
+      }
+
+      .form-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: auto;
+        padding-top: 12px;
+      }
+
+      .btn {
+        height: 46px;
+        padding: 0 22px;
+        border-radius: 8px;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition:
+          background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+      }
+
+      .btn:active:not(:disabled) {
+        transform: scale(0.99);
+      }
+
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        flex: 1;
+        background-color: var(--accent-primary);
+        color: #ffffff;
+        border: 1px solid var(--accent-primary);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      .btn-secondary {
+        background-color: var(--bg-surface);
+        color: var(--ink-secondary);
+        border: 1px solid var(--border-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background-color: var(--bg-subtle);
+        color: var(--ink-primary);
+      }
+
+      .btn-compact {
+        height: 36px;
+        padding: 0 14px;
+        font-size: 13px;
+      }
+
+      /* Result Display */
+      .result-body {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .result-placeholder {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 24px 0;
+        color: var(--ink-muted);
+      }
+
+      .result-placeholder-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+      }
+
+      .result-placeholder-desc {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-muted);
+      }
+
+      .error-banner {
+        padding: 18px 20px;
+        border-radius: 10px;
+        background-color: var(--status-short-bg);
+        border: 1px solid var(--status-short-border);
+        color: var(--status-short-fg);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .error-banner-text {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .error-banner-sub {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #991b1b;
+      }
+
+      .verdict-summary {
+        padding: 22px 24px;
+        border-radius: 10px;
+        border: 1px solid var(--border-hairline);
+        background-color: var(--bg-canvas);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .verdict-summary[data-status='achieved'] {
+        background-color: var(--status-achieved-bg);
+        border-color: var(--status-achieved-border);
+      }
+
+      .verdict-summary[data-status='near'] {
+        background-color: var(--status-near-bg);
+        border-color: var(--status-near-border);
+      }
+
+      .verdict-summary[data-status='short'] {
+        background-color: var(--status-short-bg);
+        border-color: var(--status-short-border);
+      }
+
+      .verdict-top-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .metric-block {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .metric-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+      }
+
+      .metric-value {
+        font-size: 34px;
+        font-weight: 700;
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+        color: var(--ink-primary);
+      }
+
+      .metric-unit {
+        font-size: 18px;
+        font-weight: 600;
+        margin-left: 3px;
+        color: var(--ink-secondary);
+      }
+
+      .verdict-status-block {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+      }
+
+      .verdict-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+      }
+
+      .verdict-text {
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .verdict-summary[data-status='achieved'] .verdict-text {
+        color: var(--status-achieved-fg);
+      }
+
+      .verdict-summary[data-status='near'] .verdict-text {
+        color: var(--status-near-fg);
+      }
+
+      .verdict-summary[data-status='short'] .verdict-text {
+        color: var(--status-short-fg);
+      }
+
+      .shortfall-line {
+        padding-top: 14px;
+        border-top: 1px solid rgba(15, 23, 42, 0.08);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+
+      .verdict-summary[data-status='near'] .shortfall-line {
+        color: var(--status-near-fg);
+      }
+
+      .verdict-summary[data-status='short'] .shortfall-line {
+        color: var(--status-short-fg);
+      }
+
+      /* Progress Bar & Breakdown */
+      .progress-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .progress-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--ink-secondary);
+      }
+
+      .progress-rate {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+
+      .progress-track {
+        position: relative;
+        height: 12px;
+        border-radius: 6px;
+        background-color: var(--bg-subtle);
+        overflow: hidden;
+      }
+
+      .progress-fill-current {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background-color: #334155;
+        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .progress-fill-total {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background-color: var(--status-achieved-bar);
+      }
+
+      .progress-marker-90 {
+        position: absolute;
+        left: 90%;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background-color: rgba(15, 23, 42, 0.35);
+        z-index: 2;
+      }
+
+      .progress-legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .breakdown-list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border-hairline);
+      }
+
+      .breakdown-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .breakdown-key {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .breakdown-val {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+
+      .criteria-strip {
+        padding-top: 16px;
+        border-top: 1px solid var(--border-hairline);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .save-feedback {
+        font-size: 12px;
+        color: var(--ink-muted);
+        min-height: 18px;
+      }
+
+      .save-feedback[data-state='error'] {
+        color: var(--status-short-fg);
+      }
+
+      /* History Section */
+      .history-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding-bottom: 18px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .history-title-group {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+
+      .history-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .segmented-filter {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 8px;
+        background-color: var(--bg-subtle);
+      }
+
+      .filter-btn {
+        height: 30px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .filter-btn:hover {
+        color: var(--ink-primary);
+      }
+
+      .filter-btn[aria-pressed='true'] {
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      .filter-btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 1px;
+      }
+
+      .table-scroll {
+        width: 100%;
+        overflow-x: auto;
+      }
+
+      .history-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      .history-table th {
+        text-align: left;
+        padding: 10px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        border-bottom: 1px solid var(--border-hairline);
+        white-space: nowrap;
+      }
+
+      .history-table th.num,
+      .history-table td.num {
+        text-align: right;
+      }
+
+      .history-table td {
+        padding: 12px;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--ink-primary);
+        white-space: nowrap;
+      }
+
+      .history-table tbody tr {
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      .history-table tbody tr:hover {
+        background-color: var(--bg-canvas);
+      }
+
+      .history-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .status-text-achieved {
+        font-weight: 700;
+        color: var(--status-achieved-fg);
+      }
+
+      .status-text-near {
+        font-weight: 700;
+        color: var(--status-near-fg);
+      }
+
+      .status-text-short {
+        font-weight: 700;
+        color: var(--status-short-fg);
+      }
+
+      .time-cell {
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .empty-state,
+      .loading-state {
+        padding: 36px 16px;
+        text-align: center;
+        color: var(--ink-muted);
+        font-size: 14px;
+      }
+
+      .skeleton-row {
+        height: 44px;
+        border-bottom: 1px solid var(--border-hairline);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 12px;
+      }
+
+      .skeleton-bar {
+        height: 14px;
+        border-radius: 4px;
+        background-color: var(--bg-subtle);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @media (max-width: 860px) {
+        .workspace-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .top-bar-inner {
+          padding: 14px 16px;
+        }
+
+        .app-title {
+          font-size: 16px;
+        }
+
+        .app-author {
+          font-size: 13px;
+        }
+
+        .main-wrap {
+          padding: 20px 16px 48px;
+          gap: 20px;
+        }
+
+        .panel {
+          padding: 20px;
+        }
+
+        .metric-value {
+          font-size: 28px;
+        }
+
+        .verdict-text {
+          font-size: 20px;
+        }
+
+        .breakdown-list {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <h1 class="app-title">월 목표 매출 달성 판정기(C형)</h1>
+        <span class="app-author">제작자 : 유경원</span>
+      </div>
+    </header>
+
+    <main class="main-wrap">
+      <section class="workspace-grid" aria-label="매출 입력 및 판정 결과">
+        <!-- Input Panel -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">매출 항목 입력</h2>
+            <span class="panel-meta">단위 · 만원</span>
+          </div>
+
+          <form id="calcForm" class="calc-form" novalidate>
+            <div class="field-group">
+              <div class="field-label-row">
+                <label class="field-label" for="targetRevenue">월 목표 매출</label>
+                <span class="field-hint">이번 달 목표 금액</span>
+              </div>
+              <div class="input-wrap">
+                <input
+                  id="targetRevenue"
+                  name="targetRevenue"
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  class="number-input tabular"
+                  placeholder="예: 1000"
+                  autocomplete="off"
+                />
+                <span class="unit-suffix">만원</span>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label class="field-label" for="currentRevenue">현재 달성 매출</label>
+                <span class="field-hint">현재까지 확정된 매출</span>
+              </div>
+              <div class="input-wrap">
+                <input
+                  id="currentRevenue"
+                  name="currentRevenue"
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  class="number-input tabular"
+                  placeholder="예: 650"
+                  autocomplete="off"
+                />
+                <span class="unit-suffix">만원</span>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label class="field-label" for="additionalRevenue">추가 계약 매출</label>
+                <span class="field-hint">추가 반영 예정 매출</span>
+              </div>
+              <div class="input-wrap">
+                <input
+                  id="additionalRevenue"
+                  name="additionalRevenue"
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  class="number-input tabular"
+                  placeholder="예: 280"
+                  autocomplete="off"
+                />
+                <span class="unit-suffix">만원</span>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button id="calculateBtn" type="submit" class="btn btn-primary">계산하기</button>
+              <button id="resetBtn" type="button" class="btn btn-secondary">초기화</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Result Panel -->
+        <div class="panel" aria-live="polite">
+          <div class="panel-header">
+            <h2 class="panel-title">예상 총매출 및 판정 결과</h2>
+            <span id="saveFeedback" class="save-feedback" data-state="idle"></span>
+          </div>
+
+          <div id="resultContainer" class="result-body">
+            <div class="result-placeholder">
+              <p class="result-placeholder-title">매출 값을 입력하고 계산하기를 눌러주세요.</p>
+              <p class="result-placeholder-desc">
+                현재 달성 매출과 추가 계약 매출을 합산해 예상 총매출과 목표 달성 여부를 판정합니다.
+              </p>
+            </div>
+
+            <div class="criteria-strip">
+              <span>목표 달성 · 목표 매출 이상</span>
+              <span>목표 근접 · 목표 매출의 90% 이상</span>
+              <span>목표 미달 · 목표 매출의 90% 미만</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Firestore History Panel -->
+      <section class="panel" aria-label="저장된 판정 기록">
+        <div class="history-header">
+          <div class="history-title-group">
+            <h2 class="panel-title">최근 판정 기록</h2>
+            <span id="historyCount" class="panel-meta tabular">0건</span>
+          </div>
+
+          <div class="history-controls">
+            <div class="segmented-filter" role="group" aria-label="판정 상태 필터">
+              <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">전체</button>
+              <button type="button" class="filter-btn" data-filter="목표 달성" aria-pressed="false">
+                목표 달성
+              </button>
+              <button type="button" class="filter-btn" data-filter="목표 근접" aria-pressed="false">
+                목표 근접
+              </button>
+              <button type="button" class="filter-btn" data-filter="목표 미달" aria-pressed="false">
+                목표 미달
+              </button>
+            </div>
+            <button id="refreshBtn" type="button" class="btn btn-secondary btn-compact">새로고침</button>
+          </div>
+        </div>
+
+        <div id="historyContent">
+          <div class="loading-state" aria-label="기록 불러오는 중">
+            <div class="skeleton-row">
+              <div class="skeleton-bar" style="width: 18%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+              <div class="skeleton-bar" style="width: 16%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+            </div>
+            <div class="skeleton-row">
+              <div class="skeleton-bar" style="width: 18%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+              <div class="skeleton-bar" style="width: 16%"></div>
+              <div class="skeleton-bar" style="width: 14%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+      import {
+        getFirestore,
+        collection,
+        doc,
+        addDoc,
+        getDocFromServer,
+        getDocs,
+        query,
+        where,
+        orderBy,
+        limit,
+        serverTimestamp,
+        Timestamp,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+      // Structured Firestore error handling (OperationType + FirestoreErrorInfo)
+      const OperationType = {
+        CREATE: 'create',
+        UPDATE: 'update',
+        DELETE: 'delete',
+        LIST: 'list',
+        GET: 'get',
+        WRITE: 'write',
+      };
+
+      function handleFirestoreError(error, operationType, path) {
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          authInfo: {
+            userId: null,
+            email: null,
+            emailVerified: null,
+            isAnonymous: null,
+            tenantId: null,
+            providerInfo: [],
+          },
+          operationType,
+          path,
+        };
+        console.error('Firestore Error: ', JSON.stringify(errInfo));
+        throw new Error(JSON.stringify(errInfo));
+      }
+
+      const COLLECTION_PATH = 'revenue_evaluations';
+      const MAX_INPUT_VALUE = 1000000000;
+      const MIN_QUERY_TIMESTAMP = Timestamp.fromDate(new Date('2020-01-01T00:00:00Z'));
+
+      let db = null;
+      let records = [];
+      let activeFilter = 'all';
+
+      // DOM elements
+      const calcForm = document.getElementById('calcForm');
+      const targetInput = document.getElementById('targetRevenue');
+      const currentInput = document.getElementById('currentRevenue');
+      const additionalInput = document.getElementById('additionalRevenue');
+      const calculateBtn = document.getElementById('calculateBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const refreshBtn = document.getElementById('refreshBtn');
+      const resultContainer = document.getElementById('resultContainer');
+      const saveFeedback = document.getElementById('saveFeedback');
+      const historyContent = document.getElementById('historyContent');
+      const historyCount = document.getElementById('historyCount');
+      const filterButtons = Array.from(document.querySelectorAll('.filter-btn'));
+
+      function round2(num) {
+        return Math.round(num * 100) / 100;
+      }
+
+      function formatAmount(num) {
+        return round2(num).toLocaleString('ko-KR', {
+          maximumFractionDigits: 2,
+        });
+      }
+
+      function formatTimestamp(ts) {
+        if (!ts) return '방금 전';
+        const date = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+        if (Number.isNaN(date.getTime())) return '방금 전';
+        const yyyy = date.getFullYear();
+        const mm = String(date.getMonth() + 1).padStart(2, '0');
+        const dd = String(date.getDate()).padStart(2, '0');
+        const hh = String(date.getHours()).padStart(2, '0');
+        const mi = String(date.getMinutes()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+      }
+
+      function getStatusKey(status) {
+        if (status === '목표 달성') return 'achieved';
+        if (status === '목표 근접') return 'near';
+        return 'short';
+      }
+
+      function setSaveFeedback(message, state = 'idle') {
+        saveFeedback.textContent = message;
+        saveFeedback.dataset.state = state;
+      }
+
+      function clearInputErrors() {
+        targetInput.classList.remove('input-error');
+        currentInput.classList.remove('input-error');
+        additionalInput.classList.remove('input-error');
+      }
+
+      function parseRevenueField(inputEl) {
+        const raw = inputEl.value.trim();
+        if (raw === '') {
+          inputEl.classList.add('input-error');
+          return null;
+        }
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_INPUT_VALUE) {
+          inputEl.classList.add('input-error');
+          return null;
+        }
+        return round2(parsed);
+      }
+
+      function evaluateRevenue(targetRevenue, currentRevenue, additionalRevenue) {
+        const projectedRevenue = round2(currentRevenue + additionalRevenue);
+        let status;
+        let shortfall;
+
+        if (projectedRevenue >= targetRevenue) {
+          status = '목표 달성';
+          shortfall = 0;
+        } else if (projectedRevenue * 10 >= targetRevenue * 9) {
+          status = '목표 근접';
+          shortfall = round2(targetRevenue - projectedRevenue);
+        } else {
+          status = '목표 미달';
+          shortfall = round2(targetRevenue - projectedRevenue);
+        }
+
+        return {
+          targetRevenue,
+          currentRevenue,
+          additionalRevenue,
+          projectedRevenue,
+          shortfall,
+          status,
+        };
+      }
+
+      function renderValidationError() {
+        resultContainer.textContent = '';
+
+        const banner = document.createElement('div');
+        banner.className = 'error-banner';
+        banner.setAttribute('role', 'alert');
+
+        const textWrap = document.createElement('div');
+
+        const mainMsg = document.createElement('p');
+        mainMsg.className = 'error-banner-text';
+        mainMsg.textContent = '값을 확인해 주세요';
+
+        const subMsg = document.createElement('p');
+        subMsg.className = 'error-banner-sub';
+        subMsg.textContent = '모든 매출 항목에 0 이상의 숫자를 입력해 주세요. 빈칸이나 음수는 계산할 수 없습니다.';
+
+        textWrap.appendChild(mainMsg);
+        textWrap.appendChild(subMsg);
+        banner.appendChild(textWrap);
+
+        resultContainer.appendChild(banner);
+        resultContainer.appendChild(createCriteriaStrip());
+      }
+
+      function createCriteriaStrip() {
+        const strip = document.createElement('div');
+        strip.className = 'criteria-strip';
+
+        const items = [
+          '목표 달성 · 목표 매출 이상',
+          '목표 근접 · 목표 매출의 90% 이상',
+          '목표 미달 · 목표 매출의 90% 미만',
+        ];
+        for (const text of items) {
+          const span = document.createElement('span');
+          span.textContent = text;
+          strip.appendChild(span);
+        }
+        return strip;
+      }
+
+      function renderResult(result) {
+        const statusKey = getStatusKey(result.status);
+        const rate =
+          result.targetRevenue === 0
+            ? 100
+            : Math.min(999.9, (result.projectedRevenue / result.targetRevenue) * 100);
+        const totalPct =
+          result.targetRevenue === 0
+            ? 100
+            : Math.min(100, Math.max(0, (result.projectedRevenue / result.targetRevenue) * 100));
+        const currentPct =
+          result.targetRevenue === 0
+            ? 100
+            : Math.min(100, Math.max(0, (result.currentRevenue / result.targetRevenue) * 100));
+
+        resultContainer.textContent = '';
+
+        // Verdict Summary Box
+        const summary = document.createElement('div');
+        summary.className = 'verdict-summary';
+        summary.dataset.status = statusKey;
+
+        const topRow = document.createElement('div');
+        topRow.className = 'verdict-top-row';
+
+        // Expected total revenue
+        const metricBlock = document.createElement('div');
+        metricBlock.className = 'metric-block';
+
+        const metricLabel = document.createElement('span');
+        metricLabel.className = 'metric-label';
+        metricLabel.textContent = '예상 총매출';
+
+        const metricValue = document.createElement('div');
+        metricValue.className = 'metric-value tabular';
+        metricValue.textContent = formatAmount(result.projectedRevenue);
+
+        const metricUnit = document.createElement('span');
+        metricUnit.className = 'metric-unit';
+        metricUnit.textContent = '만원';
+        metricValue.appendChild(metricUnit);
+
+        metricBlock.appendChild(metricLabel);
+        metricBlock.appendChild(metricValue);
+
+        // Verdict
+        const verdictBlock = document.createElement('div');
+        verdictBlock.className = 'verdict-status-block';
+
+        const verdictLabel = document.createElement('span');
+        verdictLabel.className = 'verdict-label';
+        verdictLabel.textContent = '판정';
+
+        const verdictText = document.createElement('div');
+        verdictText.className = 'verdict-text';
+        verdictText.textContent = result.status;
+
+        verdictBlock.appendChild(verdictLabel);
+        verdictBlock.appendChild(verdictText);
+
+        topRow.appendChild(metricBlock);
+        topRow.appendChild(verdictBlock);
+        summary.appendChild(topRow);
+
+        // Shortfall message ONLY if not achieved
+        if (result.status !== '목표 달성') {
+          const shortfallLine = document.createElement('div');
+          shortfallLine.className = 'shortfall-line tabular';
+          shortfallLine.textContent = `목표 달성 까지 ${formatAmount(result.shortfall)}만원 부족`;
+          summary.appendChild(shortfallLine);
+        }
+
+        // Progress Bar Section
+        const progressSection = document.createElement('div');
+        progressSection.className = 'progress-section';
+
+        const progressHeader = document.createElement('div');
+        progressHeader.className = 'progress-header';
+
+        const progressTitle = document.createElement('span');
+        progressTitle.textContent = '월 목표 대비 예상 달성률';
+
+        const progressRate = document.createElement('span');
+        progressRate.className = 'progress-rate tabular';
+        progressRate.textContent = `${rate.toFixed(1)}%`;
+
+        progressHeader.appendChild(progressTitle);
+        progressHeader.appendChild(progressRate);
+
+        const track = document.createElement('div');
+        track.className = 'progress-track';
+        track.setAttribute('role', 'progressbar');
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', '100');
+        track.setAttribute('aria-valuenow', String(Math.round(totalPct)));
+
+        const fillTotal = document.createElement('div');
+        fillTotal.className = 'progress-fill-total';
+        fillTotal.style.width = `${totalPct}%`;
+        if (statusKey === 'achieved') {
+          fillTotal.style.backgroundColor = 'var(--status-achieved-bar)';
+        } else if (statusKey === 'near') {
+          fillTotal.style.backgroundColor = 'var(--status-near-bar)';
+        } else {
+          fillTotal.style.backgroundColor = 'var(--status-short-bar)';
+        }
+
+        const fillCurrent = document.createElement('div');
+        fillCurrent.className = 'progress-fill-current';
+        fillCurrent.style.width = `${currentPct}%`;
+
+        const marker90 = document.createElement('div');
+        marker90.className = 'progress-marker-90';
+        marker90.title = '목표 근접 기준 (90%)';
+
+        track.appendChild(fillTotal);
+        track.appendChild(fillCurrent);
+        track.appendChild(marker90);
+
+        const legend = document.createElement('div');
+        legend.className = 'progress-legend tabular';
+
+        const legendLeft = document.createElement('span');
+        legendLeft.textContent = `현재 ${formatAmount(result.currentRevenue)}만원 + 추가 ${formatAmount(result.additionalRevenue)}만원`;
+
+        const legendRight = document.createElement('span');
+        legendRight.textContent = `90% 기준 ${formatAmount(result.targetRevenue * 0.9)}만원 / 목표 ${formatAmount(result.targetRevenue)}만원`;
+
+        legend.appendChild(legendLeft);
+        legend.appendChild(legendRight);
+
+        progressSection.appendChild(progressHeader);
+        progressSection.appendChild(track);
+        progressSection.appendChild(legend);
+
+        // Breakdown row
+        const breakdown = document.createElement('div');
+        breakdown.className = 'breakdown-list';
+
+        const pairs = [
+          ['월 목표 매출', `${formatAmount(result.targetRevenue)}만원`],
+          ['현재 달성 매출', `${formatAmount(result.currentRevenue)}만원`],
+          ['추가 계약 매출', `${formatAmount(result.additionalRevenue)}만원`],
+        ];
+        for (const [k, v] of pairs) {
+          const item = document.createElement('div');
+          item.className = 'breakdown-item';
+
+          const keyEl = document.createElement('span');
+          keyEl.className = 'breakdown-key';
+          keyEl.textContent = k;
+
+          const valEl = document.createElement('span');
+          valEl.className = 'breakdown-val tabular';
+          valEl.textContent = v;
+
+          item.appendChild(keyEl);
+          item.appendChild(valEl);
+          breakdown.appendChild(item);
+        }
+
+        resultContainer.appendChild(summary);
+        resultContainer.appendChild(progressSection);
+        resultContainer.appendChild(breakdown);
+        resultContainer.appendChild(createCriteriaStrip());
+      }
+
+      function renderPlaceholder() {
+        resultContainer.textContent = '';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'result-placeholder';
+
+        const title = document.createElement('p');
+        title.className = 'result-placeholder-title';
+        title.textContent = '매출 값을 입력하고 계산하기를 눌러주세요.';
+
+        const desc = document.createElement('p');
+        desc.className = 'result-placeholder-desc';
+        desc.textContent =
+          '현재 달성 매출과 추가 계약 매출을 합산해 예상 총매출과 목표 달성 여부를 판정합니다.';
+
+        wrap.appendChild(title);
+        wrap.appendChild(desc);
+
+        resultContainer.appendChild(wrap);
+        resultContainer.appendChild(createCriteriaStrip());
+      }
+
+      function renderHistory() {
+        const filtered =
+          activeFilter === 'all' ? records : records.filter((item) => item.status === activeFilter);
+
+        historyCount.textContent = `${filtered.length}건`;
+        historyContent.textContent = '';
+
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent =
+            activeFilter === 'all'
+              ? '아직 저장된 판정 기록이 없습니다. 위에서 매출을 계산하면 자동으로 기록됩니다.'
+              : `'${activeFilter}'에 해당하는 판정 기록이 없습니다.`;
+          historyContent.appendChild(empty);
+          return;
+        }
+
+        const scrollWrap = document.createElement('div');
+        scrollWrap.className = 'table-scroll';
+
+        const table = document.createElement('table');
+        table.className = 'history-table';
+
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        const columns = [
+          { label: '기록 시각', numeric: false },
+          { label: '월 목표 매출', numeric: true },
+          { label: '현재 달성 매출', numeric: true },
+          { label: '추가 계약 매출', numeric: true },
+          { label: '예상 총매출', numeric: true },
+          { label: '판정', numeric: false },
+          { label: '부족액', numeric: true },
+        ];
+
+        for (const col of columns) {
+          const th = document.createElement('th');
+          th.textContent = col.label;
+          if (col.numeric) th.className = 'num';
+          headRow.appendChild(th);
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        for (const row of filtered) {
+          const tr = document.createElement('tr');
+          tr.title = '클릭하면 입력창에 불러옵니다';
+          tr.addEventListener('click', () => {
+            clearInputErrors();
+            targetInput.value = String(row.targetRevenue);
+            currentInput.value = String(row.currentRevenue);
+            additionalInput.value = String(row.additionalRevenue);
+            renderResult(row);
+            setSaveFeedback('저장된 기록을 불러왔습니다.', 'idle');
+          });
+
+          const tdTime = document.createElement('td');
+          tdTime.className = 'time-cell tabular';
+          tdTime.textContent = formatTimestamp(row.createdAt);
+
+          const tdTarget = document.createElement('td');
+          tdTarget.className = 'num tabular';
+          tdTarget.textContent = `${formatAmount(row.targetRevenue)}만원`;
+
+          const tdCurrent = document.createElement('td');
+          tdCurrent.className = 'num tabular';
+          tdCurrent.textContent = `${formatAmount(row.currentRevenue)}만원`;
+
+          const tdAdditional = document.createElement('td');
+          tdAdditional.className = 'num tabular';
+          tdAdditional.textContent = `${formatAmount(row.additionalRevenue)}만원`;
+
+          const tdProjected = document.createElement('td');
+          tdProjected.className = 'num tabular';
+          tdProjected.style.fontWeight = '700';
+          tdProjected.textContent = `${formatAmount(row.projectedRevenue)}만원`;
+
+          const tdStatus = document.createElement('td');
+          const statusKey = getStatusKey(row.status);
+          tdStatus.className = `status-text-${statusKey}`;
+          tdStatus.textContent = row.status;
+
+          const tdShortfall = document.createElement('td');
+          tdShortfall.className = 'num tabular';
+          tdShortfall.textContent =
+            row.status === '목표 달성' ? '-' : `${formatAmount(row.shortfall)}만원 부족`;
+
+          tr.appendChild(tdTime);
+          tr.appendChild(tdTarget);
+          tr.appendChild(tdCurrent);
+          tr.appendChild(tdAdditional);
+          tr.appendChild(tdProjected);
+          tr.appendChild(tdStatus);
+          tr.appendChild(tdShortfall);
+          tbody.appendChild(tr);
+        }
+
+        table.appendChild(tbody);
+        scrollWrap.appendChild(table);
+        historyContent.appendChild(scrollWrap);
+      }
+
+      async function testConnection() {
+        if (!db) return;
+        try {
+          await getDocFromServer(doc(db, 'test', 'connection'));
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('the client is offline')) {
+            console.error('Please check your Firebase configuration.');
+            setSaveFeedback('Firebase 연결을 확인해 주세요.', 'error');
+          }
+        }
+      }
+
+      async function loadHistory() {
+        if (!db) return;
+        refreshBtn.disabled = true;
+        try {
+          const q = query(
+            collection(db, COLLECTION_PATH),
+            where('createdAt', '>=', MIN_QUERY_TIMESTAMP),
+            orderBy('createdAt', 'desc'),
+            limit(20)
+          );
+          const snap = await getDocs(q);
+          records = snap.docs.map((docSnap) => ({
+            id: docSnap.id,
+            ...docSnap.data(),
+          }));
+          renderHistory();
+        } catch (error) {
+          historyContent.textContent = '';
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = '기록을 불러오는 중 오류가 발생했습니다. 새로고침을 눌러 다시 시도해 주세요.';
+          historyContent.appendChild(empty);
+          handleFirestoreError(error, OperationType.LIST, COLLECTION_PATH);
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      }
+
+      async function saveEvaluation(result) {
+        if (!db) return;
+        setSaveFeedback('Firebase에 저장 중...', 'idle');
+        try {
+          const docRef = await addDoc(collection(db, COLLECTION_PATH), {
+            targetRevenue: result.targetRevenue,
+            currentRevenue: result.currentRevenue,
+            additionalRevenue: result.additionalRevenue,
+            projectedRevenue: result.projectedRevenue,
+            shortfall: result.shortfall,
+            status: result.status,
+            createdAt: serverTimestamp(),
+          });
+
+          records = [
+            {
+              id: docRef.id,
+              ...result,
+              createdAt: new Date(),
+            },
+            ...records,
+          ].slice(0, 20);
+          renderHistory();
+          setSaveFeedback('Firebase에 저장되었습니다.', 'idle');
+        } catch (error) {
+          setSaveFeedback('Firebase 저장 중 오류가 발생했습니다.', 'error');
+          handleFirestoreError(error, OperationType.CREATE, COLLECTION_PATH);
+        }
+      }
+
+      async function initFirebase() {
+        try {
+          const response = await fetch('/firebase-applet-config.json');
+          if (!response.ok) {
+            throw new Error(`Failed to load Firebase config: ${response.status}`);
+          }
+          const cfg = await response.json();
+          const app = initializeApp(cfg);
+          db = getFirestore(app, cfg.firestoreDatabaseId);
+          await testConnection();
+          await loadHistory();
+        } catch (error) {
+          console.error('Firebase initialization failed:', error);
+          setSaveFeedback('Firebase 초기화에 실패했습니다.', 'error');
+          historyContent.textContent = '';
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = '데이터베이스 연결을 확인할 수 없습니다.';
+          historyContent.appendChild(empty);
+        }
+      }
+
+      // Event Listeners
+      calcForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        clearInputErrors();
+
+        const targetVal = parseRevenueField(targetInput);
+        const currentVal = parseRevenueField(currentInput);
+        const additionalVal = parseRevenueField(additionalInput);
+
+        if (targetVal === null || currentVal === null || additionalVal === null) {
+          renderValidationError();
+          setSaveFeedback('', 'idle');
+          return;
+        }
+
+        const result = evaluateRevenue(targetVal, currentVal, additionalVal);
+        renderResult(result);
+
+        calculateBtn.disabled = true;
+        try {
+          await saveEvaluation(result);
+        } catch {
+          // Structured error already logged by handleFirestoreError
+        } finally {
+          calculateBtn.disabled = false;
+        }
+      });
+
+      resetBtn.addEventListener('click', () => {
+        calcForm.reset();
+        clearInputErrors();
+        renderPlaceholder();
+        setSaveFeedback('', 'idle');
+        targetInput.focus();
+      });
+
+      refreshBtn.addEventListener('click', () => {
+        loadHistory().catch(() => {
+          // Structured error already logged by handleFirestoreError
+        });
+      });
+
+      for (const btn of filterButtons) {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter || 'all';
+          for (const b of filterButtons) {
+            b.setAttribute('aria-pressed', String(b === btn));
+          }
+          renderHistory();
+        });
+      }
+
+      for (const input of [targetInput, currentInput, additionalInput]) {
+        input.addEventListener('input', () => {
+          input.classList.remove('input-error');
+        });
+      }
+
+      initFirebase();
+    </script>
+  </body>
+</html>

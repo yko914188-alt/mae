@@ -1,0 +1,6 @@
+{
+  "name": "월 목표 매출 달성 판정기(C형)",
+  "description": "월 목표 매출, 현재 달성 매출, 추가 계약 매출을 입력해 예상 총매출과 달성 판정을 계산하고 Firebase에 기록하는 매출 판정 도구입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
